@@ -38,10 +38,15 @@ done
 
 # 최소 iOS 버전
 sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 15.5;/g" ios/Runner.xcodeproj/project.pbxproj
-if [ -f ios/Podfile ]; then
-  sed -i '' "s/^# *platform :ios.*/platform :ios, '15.5'/" ios/Podfile
-  grep -q "^platform :ios" ios/Podfile || sed -i '' "1s/^/platform :ios, '15.5'\n/" ios/Podfile
+# Podfile 은 보통 첫 빌드 때 생기므로, 없으면 Flutter 기본 Podfile 을 미리 복사해 최소 버전을 넣어 둔다
+if [ ! -f ios/Podfile ]; then
+  FLUTTER_ROOT="$(cd "$(dirname "$(command -v flutter)")/.." && pwd)"
+  cp "$FLUTTER_ROOT/packages/flutter_tools/templates/cocoapods/Podfile-ios" ios/Podfile
 fi
+sed -i '' "s/^# *platform :ios.*/platform :ios, '15.5'/" ios/Podfile
+grep -q "^platform :ios" ios/Podfile || { printf "platform :ios, '15.5'\n" | cat - ios/Podfile > ios/Podfile.tmp && mv ios/Podfile.tmp ios/Podfile; }
+echo "--- Podfile"
+head -5 ios/Podfile
 
 echo "--- Info.plist"
 $PB -c "Print" "$PLIST" | head -60
