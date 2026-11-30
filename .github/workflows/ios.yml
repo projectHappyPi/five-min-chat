@@ -1,0 +1,67 @@
+name: iOS IPA
+
+# GitHub 의 맥 빌드 서버에서 아이폰 앱(서명 안 된 IPA)을 만든다.
+# 서명은 설치할 때 Sideloadly 가 내 Apple ID 로 한다 (무료 Apple ID 는 7일마다 다시 설치).
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'config/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter --version
+
+      # 저장소에는 iOS 파일이 없다. 여기서 만들고 필요한 설정을 넣는다
+      - name: Generate iOS project files
+        run: flutter create --platforms=ios --org com.happypi --project-name five_min_chat .
+
+      - run: flutter pub get
+
+      - name: Configure iOS (권한·링크·최소 버전)
+        run: bash ios-setup.sh "$(tr -d '[:space:]' < ../config/kakao_native_app_key.txt)"
+
+      - name: Build iOS app (서명 없이)
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define=SERVER_URL=$(tr -d '[:space:]' < ../config/server_url.txt) \
+            --dart-define=KAKAO_NATIVE_APP_KEY=$(tr -d '[:space:]' < ../config/kakao_native_app_key.txt)
+
+      - name: Package IPA
+        run: |
+          rm -rf Payload five-min-chat.ipa
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry five-min-chat.ipa Payload
+          ls -la five-min-chat.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: five-min-chat-ipa
+          path: app/five-min-chat.ipa
+
+      - name: Publish IPA to the "latest-ipa" release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-ipa
+          name: 테스트용 아이폰 IPA
+          body: |
+            main 브랜치 최신 코드로 자동 빌드한 아이폰 테스트 앱이에요 (서명 안 됨).
+            PC의 Sideloadly 에 five-min-chat.ipa 를 넣고 Apple ID 로 설치하세요.
+            무료 Apple ID 로 설치하면 7일 뒤 만료돼서 다시 설치해야 해요.
+          prerelease: true
+          files: app/five-min-chat.ipa
